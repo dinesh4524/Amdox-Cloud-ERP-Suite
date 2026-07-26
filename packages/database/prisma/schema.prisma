@@ -1,0 +1,523 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Tenant {
+  id        String   @id @default(uuid())
+  name      String
+  domain    String?
+  status    String   @default("ACTIVE")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users           User[]
+  accounts        Account[]
+  journalEntries  JournalEntry[]
+  invoices        Invoice[]
+  payments        Payment[]
+  departments     Department[]
+  employees       Employee[]
+  attendances     Attendance[]
+  leaves          Leave[]
+  payrolls        Payroll[]
+  products        Product[]
+  warehouses      Warehouse[]
+  vendors         Vendor[]
+  customers       Customer[]
+  purchaseOrders  PurchaseOrder[]
+  goodsReceipts   GoodsReceipt[]
+  projects        Project[]
+  forecasts       Forecast[]
+  notifications   Notification[]
+  auditLogs       AuditLog[]
+}
+
+enum RoleEnum {
+  SUPER_ADMIN
+  TENANT_ADMIN
+  FINANCE_MANAGER
+  HR_MANAGER
+  INVENTORY_MANAGER
+  PROJECT_MANAGER
+  EMPLOYEE
+  VIEWER
+  AUDITOR
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  role         RoleEnum @default(EMPLOYEE)
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employee      Employee?
+  assignedTasks Task[]
+}
+
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+model Account {
+  id        String      @id @default(uuid())
+  code      String
+  name      String
+  type      AccountType
+  balance   Decimal     @default(0) @db.Decimal(15, 2)
+  tenantId  String
+  tenant    Tenant      @relation(fields: [tenantId], references: [id])
+  parentId  String?
+  parent    Account?    @relation("AccountHierarchy", fields: [parentId], references: [id])
+  children  Account[]   @relation("AccountHierarchy")
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  journalLines JournalLine[]
+
+  @@unique([tenantId, code])
+}
+
+enum JournalStatus {
+  DRAFT
+  POSTED
+}
+
+model JournalEntry {
+  id          String        @id @default(uuid())
+  reference   String
+  date        DateTime      @default(now())
+  description String?
+  status      JournalStatus @default(DRAFT)
+  tenantId    String
+  tenant      Tenant        @relation(fields: [tenantId], references: [id])
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  lines JournalLine[]
+}
+
+model JournalLine {
+  id             String       @id @default(uuid())
+  journalEntryId String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+  accountId      String
+  account        Account      @relation(fields: [accountId], references: [id])
+  debit          Decimal      @default(0) @db.Decimal(15, 2)
+  credit         Decimal      @default(0) @db.Decimal(15, 2)
+  description    String?
+  createdAt      DateTime     @default(now())
+}
+
+enum InvoiceType {
+  RECEIVABLE
+  PAYABLE
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PAID
+  OVERDUE
+  VOID
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  invoiceNumber String
+  type          InvoiceType
+  status        InvoiceStatus @default(UNPAID)
+  issueDate     DateTime
+  dueDate       DateTime
+  subtotal      Decimal       @db.Decimal(15, 2)
+  tax           Decimal       @db.Decimal(15, 2)
+  total         Decimal       @db.Decimal(15, 2)
+  currency      String        @default("USD")
+  tenantId      String
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  customerId    String?
+  customer      Customer?     @relation(fields: [customerId], references: [id])
+  vendorId      String?
+  vendor        Vendor?       @relation(fields: [vendorId], references: [id])
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  lines    InvoiceLine[]
+  payments Payment[]
+
+  @@unique([tenantId, invoiceNumber])
+}
+
+model InvoiceLine {
+  id          String   @id @default(uuid())
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  description String
+  quantity    Float
+  unitPrice   Decimal  @db.Decimal(15, 2)
+  amount      Decimal  @db.Decimal(15, 2)
+  createdAt   DateTime @default(now())
+}
+
+model Payment {
+  id            String   @id @default(uuid())
+  reference     String
+  paymentDate   DateTime
+  amount        Decimal  @db.Decimal(15, 2)
+  paymentMethod String
+  invoiceId     String
+  invoice       Invoice  @relation(fields: [invoiceId], references: [id])
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Department {
+  id        String   @id @default(uuid())
+  name      String
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  employees Employee[]
+
+  @@unique([tenantId, name])
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  TERMINATED
+}
+
+model Employee {
+  id           String         @id @default(uuid())
+  userId       String?        @unique
+  user         User?          @relation(fields: [userId], references: [id])
+  employeeCode String
+  firstName    String
+  lastName     String
+  email        String
+  phone        String?
+  hireDate     DateTime
+  status       EmployeeStatus @default(ACTIVE)
+  salary       Decimal        @db.Decimal(15, 2)
+  jobTitle     String?
+  departmentId String?
+  department   Department?    @relation(fields: [departmentId], references: [id])
+  tenantId     String
+  tenant       Tenant         @relation(fields: [tenantId], references: [id])
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  attendances Attendance[]
+  leaves      Leave[]
+  payrolls    Payroll[]
+
+  @@unique([tenantId, employeeCode])
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+}
+
+model Attendance {
+  id         String           @id @default(uuid())
+  employeeId String
+  employee   Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime
+  clockIn    DateTime?
+  clockOut   DateTime?
+  status     AttendanceStatus @default(PRESENT)
+  tenantId   String
+  tenant     Tenant           @relation(fields: [tenantId], references: [id])
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([employeeId, date])
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Leave {
+  id         String      @id @default(uuid())
+  employeeId String
+  employee   Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  startDate  DateTime
+  endDate    DateTime
+  type       String
+  status     LeaveStatus @default(PENDING)
+  tenantId   String
+  tenant     Tenant      @relation(fields: [tenantId], references: [id])
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+}
+
+enum PayrollStatus {
+  DRAFT
+  APPROVED
+  PAID
+}
+
+model Payroll {
+  id              String        @id @default(uuid())
+  employeeId      String
+  employee        Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  payPeriodStart  DateTime
+  payPeriodEnd    DateTime
+  basicSalary     Decimal       @db.Decimal(15, 2)
+  allowances      Decimal       @default(0) @db.Decimal(15, 2)
+  deductions      Decimal       @default(0) @db.Decimal(15, 2)
+  netPay          Decimal       @db.Decimal(15, 2)
+  status          PayrollStatus @default(DRAFT)
+  paidAt          DateTime?
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id])
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model Product {
+  id           String     @id @default(uuid())
+  sku          String
+  name         String
+  description  String?
+  price        Decimal    @db.Decimal(15, 2)
+  quantity     Int        @default(0)
+  reorderPoint Int        @default(10)
+  warehouseId  String?
+  warehouse    Warehouse? @relation(fields: [warehouseId], references: [id])
+  tenantId     String
+  tenant       Tenant     @relation(fields: [tenantId], references: [id])
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  poLines POLine[]
+
+  @@unique([tenantId, sku])
+}
+
+model Warehouse {
+  id        String   @id @default(uuid())
+  name      String
+  location  String?
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+
+  @@unique([tenantId, name])
+}
+
+model Vendor {
+  id          String   @id @default(uuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+  invoices       Invoice[]
+
+  @@unique([tenantId, name])
+}
+
+model Customer {
+  id          String   @id @default(uuid())
+  name        String
+  contactName String?
+  email       String?
+  phone       String?
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  invoices Invoice[]
+
+  @@unique([tenantId, name])
+}
+
+enum POStatus {
+  DRAFT
+  ORDERED
+  RECEIVED
+  CANCELLED
+}
+
+model PurchaseOrder {
+  id         String   @id @default(uuid())
+  poNumber   String
+  vendorId   String
+  vendor     Vendor   @relation(fields: [vendorId], references: [id])
+  status     POStatus @default(DRAFT)
+  date       DateTime @default(now())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  lines         POLine[]
+  goodsReceipts GoodsReceipt[]
+
+  @@unique([tenantId, poNumber])
+}
+
+model POLine {
+  id              String        @id @default(uuid())
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product       @relation(fields: [productId], references: [id])
+  quantity        Int
+  unitPrice       Decimal       @db.Decimal(15, 2)
+  amount          Decimal       @db.Decimal(15, 2)
+  createdAt       DateTime      @default(now())
+}
+
+model GoodsReceipt {
+  id              String        @id @default(uuid())
+  grNumber        String
+  purchaseOrderId String
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  receivedDate    DateTime
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id])
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([tenantId, grNumber])
+}
+
+enum ProjectStatus {
+  PLANNING
+  IN_PROGRESS
+  COMPLETED
+  ON_HOLD
+}
+
+model Project {
+  id          String        @id @default(uuid())
+  name        String
+  description String?
+  startDate   DateTime?
+  endDate     DateTime?
+  status      ProjectStatus @default(PLANNING)
+  budget      Decimal       @default(0) @db.Decimal(15, 2)
+  tenantId    String
+  tenant      Tenant        @relation(fields: [tenantId], references: [id])
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  tasks Task[]
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model Task {
+  id          String       @id @default(uuid())
+  projectId   String
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  startDate   DateTime?
+  endDate     DateTime?
+  status      TaskStatus   @default(TODO)
+  priority    TaskPriority @default(MEDIUM)
+  assigneeId  String?
+  assignee    User?        @relation(fields: [assigneeId], references: [id])
+  tenantId    String
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  dependencies TaskDependency[] @relation("TaskDependencies")
+  dependentOn  TaskDependency[] @relation("TaskDependentOn")
+}
+
+model TaskDependency {
+  id              String @id @default(uuid())
+  taskId          String
+  task            Task   @relation("TaskDependencies", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOnTaskId String
+  dependsOnTask   Task   @relation("TaskDependentOn", fields: [dependsOnTaskId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, dependsOnTaskId])
+}
+
+model Forecast {
+  id             String   @id @default(uuid())
+  target         String
+  targetId       String?
+  forecastDate   DateTime
+  value          Decimal  @db.Decimal(15, 2)
+  confidenceLower Decimal? @db.Decimal(15, 2)
+  confidenceUpper Decimal? @db.Decimal(15, 2)
+  modelType      String
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt      DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  title     String
+  message   String
+  type      String   @default("INFO")
+  read      Boolean  @default(false)
+  userId    String?
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  action     String
+  entityName String
+  entityId   String
+  oldValue   String?  @db.Text
+  newValue   String?  @db.Text
+  userId     String?
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  timestamp  DateTime @default(now())
+}

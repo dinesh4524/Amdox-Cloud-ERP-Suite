@@ -1,0 +1,34 @@
+replicaCount: 1
+
+api:
+  image:
+    repository: erp-api
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 5000
+
+web:
+  image:
+    repository: erp-web
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: LoadBalancer
+    port: 80
+
+ml:
+  image:
+    repository: erp-ml
+    tag: latest
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8000
+
+postgres:
+  host: postgres-svc
+  db: enterprise_erp
+  user: postgres
+  password: root

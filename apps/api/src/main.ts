@@ -1,0 +1,36 @@
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from './app.module';
+import { ValidationPipe } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import * as dotenv from 'dotenv';
+
+dotenv.config();
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+
+  // Enable CORS
+  app.enableCors();
+
+  // Set global prefix
+  app.setGlobalPrefix('api');
+
+  // Use global validation pipes
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+
+  // Swagger API Document builder
+  const config = new DocumentBuilder()
+    .setTitle('Enterprise Cloud ERP Suite API')
+    .setDescription('Detailed endpoints for Finance, HR, Supply Chain, and Projects modules')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .build();
+  const document = SwaggerModule.createDocument(app, config);
+  SwaggerModule.setup('api-docs', app, document);
+
+  const port = process.env.PORT || 5000;
+  await app.listen(port);
+  console.log(`🚀 API Server running on: http://localhost:${port}`);
+  console.log(`📑 Swagger Documentation available at: http://localhost:${port}/api-docs`);
+}
+bootstrap();
